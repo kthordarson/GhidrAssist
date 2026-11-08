@@ -145,7 +145,7 @@ public class SemanticGraphController {
                     SwingUtilities.invokeLater(() -> {
                         semanticGraphTab.refreshCurrentView();
                         semanticGraphTab.updateStats(0, 0, 0, null);
-                        Msg.showInfo(this, null, "Graph Reset", "Knowledge graph has been cleared.");
+                        // Msg.showInfo(this, null, "Graph Reset", "Knowledge graph has been cleared.");
                     });
                 } catch (Exception e) {
                     Msg.showError(this, null, "Error", "Failed to reset graph: " + e.getMessage());
@@ -247,7 +247,7 @@ public class SemanticGraphController {
             semanticGraphTab.hideProgress();
             semanticGraphTab.setRefreshNamesRunning(false);
             semanticGraphTab.refreshCurrentView();
-            Msg.showInfo(this, null, "Names Refreshed", "Function names have been refreshed.");
+            // Msg.showInfo(this, null, "Names Refreshed", "Function names have been refreshed.");
         });
 
         refreshNamesWorker.setCancelledCallback(() -> {
@@ -295,8 +295,7 @@ public class SemanticGraphController {
             semanticGraphTab.hideProgress();
             semanticGraphTab.setCommunityDetectionRunning(false);
             semanticGraphTab.refreshCurrentView();
-            Msg.showInfo(this, null, "Community Detection Complete",
-                    String.format("Detected %d communities", result.communityCount));
+            //Msg.showInfo(this, null, "Community Detection Complete",String.format("Detected %d communities", result.communityCount));
         });
 
         communityDetectionWorker.setCancelledCallback(() -> {
@@ -348,9 +347,7 @@ public class SemanticGraphController {
             semanticGraphTab.hideProgress();
             semanticGraphTab.setSemanticAnalysisRunning(false);
             semanticGraphTab.refreshCurrentView();
-            Msg.showInfo(this, null, "Semantic Analysis Complete",
-                    String.format("Summarized %d nodes (%d errors) in %.1fs",
-                            result.summarized, result.errors, result.elapsedMs / 1000.0));
+            // Msg.showInfo(this, null, "Semantic Analysis Complete", String.format("Summarized %d nodes (%d errors) in %.1fs", result.summarized, result.errors, result.elapsedMs / 1000.0));
         });
 
         semanticAnalysisWorker.setCancelledCallback(() -> {
@@ -398,9 +395,7 @@ public class SemanticGraphController {
             semanticGraphTab.hideProgress();
             semanticGraphTab.setSecurityAnalysisRunning(false);
             semanticGraphTab.refreshCurrentView();
-            Msg.showInfo(this, null, "Security Analysis Complete",
-                    String.format("Found %d taint paths\nCreated %d VULNERABLE_VIA edges",
-                            result.pathCount, result.vulnerableViaEdges));
+            //Msg.showInfo(this, null, "Security Analysis Complete", String.format("Found %d taint paths\nCreated %d VULNERABLE_VIA edges", result.pathCount, result.vulnerableViaEdges));
         });
 
         securityAnalysisWorker.setCancelledCallback(() -> {
@@ -448,13 +443,7 @@ public class SemanticGraphController {
             semanticGraphTab.hideProgress();
             semanticGraphTab.setNetworkFlowRunning(false);
             semanticGraphTab.refreshCurrentView();
-            Msg.showInfo(this, null, "Network Flow Analysis Complete",
-                    String.format("Found %d functions calling send APIs\n" +
-                            "Found %d functions calling recv APIs\n" +
-                            "Created %d NETWORK_SEND_PATH edges\n" +
-                            "Created %d NETWORK_RECV_PATH edges",
-                            result.sendFunctionsFound, result.recvFunctionsFound,
-                            result.sendPathEdges, result.recvPathEdges));
+            //Msg.showInfo(this, null, "Network Flow Analysis Complete", String.format("Found %d functions calling send APIs\n" + "Found %d functions calling recv APIs\n" + "Created %d NETWORK_SEND_PATH edges\n" + "Created %d NETWORK_RECV_PATH edges", result.sendFunctionsFound, result.recvFunctionsFound, result.sendPathEdges, result.recvPathEdges));
         });
 
         networkFlowWorker.setCancelledCallback(() -> {
@@ -578,11 +567,7 @@ public class SemanticGraphController {
             semanticGraphTab.hideProgress();
             semanticGraphTab.setCommunityDetectionRunning(false);
             semanticGraphTab.refreshCurrentView();
-            Msg.showInfo(this, null, "Full Pipeline Complete",
-                    String.format(
-                            "ReIndex pipeline completed:\n" + "• Structure extraction\n" + "• Security analysis\n"
-                                    + "• Network flow analysis\n" + "• Community detection (%d communities)",
-                            result.communityCount));
+            // Msg.showInfo(this, null, "Full Pipeline Complete", String.format( "ReIndex pipeline completed:\n" + "• Structure extraction\n" + "• Security analysis\n" + "• Network flow analysis\n" + "• Community detection (%d communities)", result.communityCount));
         });
 
         communityDetectionWorker.setFailedCallback(error -> {
@@ -590,8 +575,7 @@ public class SemanticGraphController {
             semanticGraphTab.setCommunityDetectionRunning(false);
             semanticGraphTab.refreshCurrentView();
             Msg.warn(this, "Community Detection failed: " + error);
-            Msg.showInfo(this, null, "Pipeline Complete (with errors)",
-                    "ReIndex pipeline completed with some errors.\nCheck console for details.");
+            Msg.showInfo(this, null, "Pipeline Complete (with errors)", "ReIndex pipeline completed with some errors.\nCheck console for details.");
         });
 
         communityDetectionWorker.setCancelledCallback(() -> {
@@ -645,8 +629,7 @@ public class SemanticGraphController {
 
                     SwingUtilities.invokeLater(() -> {
                         semanticGraphTab.refreshCurrentView();
-                        Msg.showInfo(this, null, "Function Indexed",
-                                "Function " + function.getName() + " has been indexed.");
+                        // Msg.showInfo(this, null, "Function Indexed", "Function " + function.getName() + " has been indexed.");
                     });
                 } catch (Exception e) {
                     Msg.showError(this, null, "Error", "Failed to index function: " + e.getMessage());
