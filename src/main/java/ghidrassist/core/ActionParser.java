@@ -1,5 +1,5 @@
 package ghidrassist.core;
-
+import com.google.gson.Strictness;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +18,7 @@ import com.google.gson.stream.JsonReader;
 
 public class ActionParser {
     private static final Gson gson = new Gson();
-    
+
     /**
      * Parse the LLM response and display actions in the table model.
      * @param response Raw response from LLM
@@ -28,15 +28,15 @@ public class ActionParser {
     public static void parseAndDisplay(String response, DefaultTableModel model) throws Exception {
         String jsonStr = extractToolCallsJson(response);
         JsonObject jsonObject = parseJson(jsonStr);
-        
+
         if (!jsonObject.has("tool_calls")) {
             throw new Exception("Response does not contain 'tool_calls' field");
         }
-        
+
         JsonArray toolCallsArray = jsonObject.getAsJsonArray("tool_calls");
         processToolCalls(toolCallsArray, model);
     }
-    
+
     /**
      * Extract tool calls JSON from various response formats (Anthropic, OpenAI, etc.).
      */
@@ -174,7 +174,7 @@ public class ActionParser {
         } else {
             // If no code block markers, attempt to find the JSON content directly
             // Remove any leading or trailing quotes (but be careful about JSON strings)
-            if ((json.startsWith("\"") && json.endsWith("\"")) || 
+            if ((json.startsWith("\"") && json.endsWith("\"")) ||
                 (json.startsWith("'") && json.endsWith("'"))) {
                 // Only remove if it's wrapping the entire content, not part of JSON
                 String withoutQuotes = json.substring(1, json.length() - 1).trim();
@@ -187,7 +187,7 @@ public class ActionParser {
                 }
             }
         }
-        
+
         // Handle escaped quotes in JSON strings from Anthropic
         // This handles the case where the JSON content itself has escaped quotes
         if (json.contains("\\\"")) {
@@ -201,31 +201,31 @@ public class ActionParser {
                 json = json.replace("\\\"", "\"");
             }
         }
-        
+
         // Clean up escaped whitespace
         json = json.replace("\\n", "\n").replace("\\t", "\t").replace("\\r", "\r");
-        
+
         // Clean up some specific malformed patterns but preserve valid escapes
         json = json.replace(":\"{\"", ":{\"").replace("\"}\"}", "\"}}");
-        
+
         return json;
     }
-    
+
     /**
      * Parse JSON string into JsonObject with lenient parsing.
      */
     private static JsonObject parseJson(String jsonStr) throws JsonSyntaxException {
         JsonReader jsonReader = new JsonReader(new StringReader(jsonStr));
-        jsonReader.setLenient(true);
+        jsonReader.setStrictness(Strictness.LENIENT);
         JsonElement jsonElement = gson.fromJson(jsonReader, JsonElement.class);
-        
+
         if (!jsonElement.isJsonObject()) {
             throw new JsonSyntaxException("Unexpected JSON structure in response");
         }
-        
+
         return jsonElement.getAsJsonObject();
     }
-    
+
     /**
      * Process tool calls array and populate table model.
      */
@@ -237,28 +237,28 @@ public class ActionParser {
             Map<String, Object> functionMap = (Map<String, Object>) fnTemplate.get("function");
             validFunctions.add(functionMap.get("name").toString());
         }
-        
+
         // Process each tool call
         for (JsonElement toolCallElement : toolCallsArray) {
             if (!toolCallElement.isJsonObject()) {
                 continue;
             }
-            
+
             JsonObject toolCallObject;
             if (toolCallElement.getAsJsonObject().has("function")) {
             	toolCallObject = toolCallElement.getAsJsonObject().get("function").getAsJsonObject();
             } else {
             	toolCallObject = toolCallElement.getAsJsonObject();
             }
-            
+
             // Validate tool call has required fields
             if (!toolCallObject.has("name") || !toolCallObject.has("arguments")) {
                 continue;
             }
-            
+
             String functionName = toolCallObject.get("name").getAsString();
             JsonObject arguments;
-            
+
             // Handle arguments field - can be either JsonObject or JSON string
             JsonElement argumentsElement = toolCallObject.get("arguments");
             if (argumentsElement.isJsonObject()) {
@@ -275,12 +275,12 @@ public class ActionParser {
                 // Skip if arguments is neither object nor string
                 continue;
             }
-            
+
             // Skip if function is not in our templates
             if (!validFunctions.contains(functionName)) {
                 continue;
             }
-            
+
             // Add to actions table
             Object[] rowData = new Object[]{
                 Boolean.TRUE,  // Initially checked
@@ -292,7 +292,7 @@ public class ActionParser {
             model.addRow(rowData);
         }
     }
-    
+
     /**
      * Format the description based on action type and arguments.
      */
@@ -301,18 +301,18 @@ public class ActionParser {
             switch (functionName) {
                 case "rename_function":
                     return arguments.get("new_name").getAsString();
-                    
+
                 case "rename_variable":
-                    return arguments.get("var_name").getAsString() + " -> " + 
+                    return arguments.get("var_name").getAsString() + " -> " +
                            arguments.get("new_name").getAsString();
-                    
+
                 case "retype_variable":
-                    return arguments.get("var_name").getAsString() + " -> " + 
+                    return arguments.get("var_name").getAsString() + " -> " +
                            arguments.get("new_type").getAsString();
-                    
+
                 case "auto_create_struct":
                     return arguments.get("var_name").getAsString();
-                    
+
                 default:
                     return "";
             }

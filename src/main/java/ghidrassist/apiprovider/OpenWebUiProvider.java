@@ -1,5 +1,5 @@
 package ghidrassist.apiprovider;
-
+import com.google.gson.Strictness;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -49,11 +49,11 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                     Request.Builder requestBuilder = originalRequest.newBuilder()
                         .header("Authorization", "Bearer " + key)
                         .header("Content-Type", "application/json");
-                    
+
                     if (!originalRequest.method().equals("GET")) {
                         requestBuilder.header("Accept", "application/json");
                     }
-                    
+
                     return chain.proceed(requestBuilder.build());
                 });
 
@@ -86,7 +86,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
     @Override
     public String createChatCompletion(List<ChatMessage> messages) throws APIProviderException {
         JsonObject payload = buildChatCompletionPayload(messages, false);
-        
+
         Request request = new Request.Builder()
             .url(super.getUrl() + OPENWEBUI_CHAT_ENDPOINT)
             .post(RequestBody.create(gson.toJson(payload), JSON))
@@ -134,7 +134,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
 
                         JsonObject chunk = gson.fromJson(line, JsonObject.class);
                         String content = extractStreamContent(chunk);
-                        
+
                         if (content != null) {
                             if (isFirst) {
                                 handler.onStart();
@@ -168,7 +168,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
     public String createChatCompletionWithFunctionsFullResponse(List<ChatMessage> messages, List<Map<String, Object>> functions,
                                                                 ToolChoiceMode toolChoiceMode) throws APIProviderException {
         JsonObject payload = buildChatCompletionPayload(messages, false);
-        
+
         // Add tools (functions) to the payload
         payload.add("tools", gson.toJsonTree(functions));
         payload.addProperty("tool_choice",
@@ -184,35 +184,35 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
 
         try (Response response = executeWithRetry(request, "createChatCompletionWithFunctionsFullResponse")) {
             JsonObject responseObj = gson.fromJson(response.body().string(), JsonObject.class);
-            
+
             // Parse the response to create OpenAI-compatible format
             JsonObject fullResponse = new JsonObject();
             JsonArray choices = new JsonArray();
             JsonObject choice = new JsonObject();
             JsonObject message = new JsonObject();
-            
+
             message.addProperty("role", "assistant");
-            
+
             String finishReason = "stop";
             JsonArray toolCalls = null;
             String content = "";
-            
+
             // Extract message from response
             if (responseObj.has("message")) {
                 JsonObject responseMessage = responseObj.getAsJsonObject("message");
-                
+
                 // Check for native tool_calls first
                 if (responseMessage.has("tool_calls")) {
                     JsonArray nativeToolCalls = responseMessage.getAsJsonArray("tool_calls");
                     toolCalls = convertNativeToolCallsToOpenAI(nativeToolCalls);
                     finishReason = "tool_calls";
                 }
-                
+
                 // Extract content
                 if (responseMessage.has("content")) {
                     content = responseMessage.get("content").getAsString();
                 }
-                
+
                 // If no native tool calls, try parsing from content
                 if (toolCalls == null || toolCalls.size() == 0) {
                     toolCalls = parseToolCallsFromContent(content);
@@ -221,7 +221,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                     }
                 }
             }
-            
+
             // Set message content based on what we found
             if (toolCalls != null && toolCalls.size() > 0) {
                 message.add("tool_calls", toolCalls);
@@ -229,20 +229,20 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
             } else {
                 message.addProperty("content", content);
             }
-            
+
             choice.add("message", message);
             choice.addProperty("finish_reason", finishReason);
             choice.addProperty("index", 0);
             choices.add(choice);
-            
+
             fullResponse.add("choices", choices);
             fullResponse.addProperty("id", "chatcmpl-openwebui-" + System.currentTimeMillis());
             fullResponse.addProperty("object", "chat.completion");
             fullResponse.addProperty("created", System.currentTimeMillis() / 1000);
             fullResponse.addProperty("model", this.model);
-            
+
             return gson.toJson(fullResponse);
-            
+
         } catch (IOException e) {
             throw handleNetworkError(e, "createChatCompletionWithFunctionsFullResponse");
         }
@@ -257,7 +257,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
     public String createChatCompletionWithFunctions(List<ChatMessage> messages, List<Map<String, Object>> functions,
                                                     ToolChoiceMode toolChoiceMode) throws APIProviderException {
         JsonObject payload = buildChatCompletionPayload(messages, false);
-        
+
         // Add tools (functions) to the payload
         payload.add("tools", gson.toJsonTree(functions));
         payload.addProperty("tool_choice",
@@ -272,7 +272,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
 
             // Create a lenient JsonReader
             JsonReader jsonReader = new JsonReader(new StringReader(response.body().string()));
-            jsonReader.setLenient(true);
+            jsonReader.setStrictness(Strictness.LENIENT);
 
             // Parse with lenient reader
             JsonObject responseObj = JsonParser.parseReader(jsonReader).getAsJsonObject();
@@ -286,12 +286,12 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
             // If no tool_calls, check if content contains a JSON object
             if (message.has("content")) {
                 String content = message.get("content").getAsString().trim();
-                
+
                 // Try to parse content as JSON if it looks like JSON
                 if (content.startsWith("{") || content.startsWith("[")) {
                     try {
                         JsonElement contentJson = JsonParser.parseString(content);
-                        
+
                         // Case 1: Content is a single function call
                         if (contentJson.isJsonObject()) {
                             JsonObject funcObj = contentJson.getAsJsonObject();
@@ -307,12 +307,12 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                                 return "{\"tool_calls\":" + toolCalls.toString() + "}";
                             }
                         }
-                        
+
                         // Case 2: Content is already a tool_calls array
                         if (contentJson.isJsonObject() && contentJson.getAsJsonObject().has("tool_calls")) {
                             return content;
                         }
-                        
+
                         // Case 3: Content is an array of function calls
                         if (contentJson.isJsonArray()) {
                             JsonArray array = contentJson.getAsJsonArray();
@@ -338,7 +338,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                         // Content is not valid JSON, fall through to return original content
                     }
                 }
-                
+
                 // If we couldn't parse as tool calls, return the original content
                 return "{\"tool_calls\":[]}";
             }
@@ -361,7 +361,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
             JsonObject responseObj = gson.fromJson(response.body().string(), JsonObject.class);
             List<String> modelIds = new ArrayList<>();
             JsonArray models = responseObj.getAsJsonArray("models");
-            
+
             for (JsonElement model : models) {
                 JsonObject modelObj = model.getAsJsonObject();
                 String name = modelObj.get("name").getAsString();
@@ -373,7 +373,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                     modelIds.add(name);
                 }
             }
-            
+
             return modelIds;
         } catch (IOException e) {
             throw handleNetworkError(e, "getAvailableModels");
@@ -401,7 +401,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
             public void onResponse(Call call, Response response) throws IOException {
                 try (ResponseBody responseBody = response.body()) {
                     if (!response.isSuccessful()) {
-                        callback.onError(new IOException("Failed to get embeddings: " + 
+                        callback.onError(new IOException("Failed to get embeddings: " +
                             response.code() + " " + response.message()));
                         return;
                     }
@@ -415,7 +415,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                     for (int i = 0; i < embeddings.size(); i++) {
                         embeddingArray[i] = embeddings.get(i).getAsDouble();
                     }
-                    
+
                     callback.onSuccess(embeddingArray);
                 } catch (Exception e) {
                     callback.onError(e);
@@ -474,7 +474,7 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
     public void cancelRequest() {
         isCancelled = true;
     }
-    
+
     /**
      * Parse tool calls from content and return in OpenAI format (same as OllamaProvider)
      */
@@ -482,14 +482,14 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
         if (content == null || content.trim().isEmpty()) {
             return null;
         }
-        
+
         content = content.trim();
-        
+
         // Try to parse content as JSON if it looks like JSON
         if (content.startsWith("{") || content.startsWith("[")) {
             try {
                 JsonElement contentJson = JsonParser.parseString(content);
-                
+
                 // Case 1: Content is a single function call
                 if (contentJson.isJsonObject()) {
                     JsonObject funcObj = contentJson.getAsJsonObject();
@@ -499,22 +499,22 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                         JsonObject toolCall = new JsonObject();
                         toolCall.addProperty("id", "call_" + System.currentTimeMillis());
                         toolCall.addProperty("type", "function");
-                        
+
                         JsonObject function = new JsonObject();
                         function.addProperty("name", funcObj.get("name").getAsString());
                         function.addProperty("arguments", gson.toJson(funcObj.get("arguments")));
                         toolCall.add("function", function);
-                        
+
                         toolCalls.add(toolCall);
                         return toolCalls;
                     }
                 }
-                
+
                 // Case 2: Content is array of function calls
                 if (contentJson.isJsonArray()) {
                     JsonArray funcArray = contentJson.getAsJsonArray();
                     JsonArray toolCalls = new JsonArray();
-                    
+
                     for (JsonElement funcElement : funcArray) {
                         if (funcElement.isJsonObject()) {
                             JsonObject funcObj = funcElement.getAsJsonObject();
@@ -522,20 +522,20 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                                 JsonObject toolCall = new JsonObject();
                                 toolCall.addProperty("id", "call_" + System.currentTimeMillis() + "_" + toolCalls.size());
                                 toolCall.addProperty("type", "function");
-                                
+
                                 JsonObject function = new JsonObject();
                                 function.addProperty("name", funcObj.get("name").getAsString());
                                 function.addProperty("arguments", gson.toJson(funcObj.get("arguments")));
                                 toolCall.add("function", function);
-                                
+
                                 toolCalls.add(toolCall);
                             }
                         }
                     }
-                    
+
                     return toolCalls.size() > 0 ? toolCalls : null;
                 }
-                
+
                 // Case 3: Content has tool_calls property
                 if (contentJson.isJsonObject()) {
                     JsonObject obj = contentJson.getAsJsonObject();
@@ -558,34 +558,34 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                         return toolCalls.size() > 0 ? toolCalls : null;
                     }
                 }
-                
+
             } catch (Exception e) {
                 // If parsing fails, return null
                 return null;
             }
         }
-        
+
         return null;
     }
-    
+
     /**
      * Convert native OpenWebUI tool calls to OpenAI format
      */
     private JsonArray convertNativeToolCallsToOpenAI(JsonArray nativeToolCalls) {
         JsonArray toolCalls = new JsonArray();
-        
+
         for (JsonElement tcElement : nativeToolCalls) {
             if (tcElement.isJsonObject()) {
                 JsonObject nativeToolCall = tcElement.getAsJsonObject();
-                
+
                 JsonObject toolCall = new JsonObject();
                 toolCall.addProperty("id", "call_" + System.currentTimeMillis() + "_" + toolCalls.size());
                 toolCall.addProperty("type", "function");
-                
+
                 // Extract function information
                 if (nativeToolCall.has("function")) {
                     JsonObject nativeFunction = nativeToolCall.getAsJsonObject("function");
-                    
+
                     JsonObject function = new JsonObject();
                     if (nativeFunction.has("name")) {
                         function.addProperty("name", nativeFunction.get("name").getAsString());
@@ -593,13 +593,13 @@ public class OpenWebUiProvider extends APIProvider implements FunctionCallingPro
                     if (nativeFunction.has("arguments")) {
                         function.addProperty("arguments", gson.toJson(nativeFunction.get("arguments")));
                     }
-                    
+
                     toolCall.add("function", function);
                     toolCalls.add(toolCall);
                 }
             }
         }
-        
+
         return toolCalls;
     }
 }

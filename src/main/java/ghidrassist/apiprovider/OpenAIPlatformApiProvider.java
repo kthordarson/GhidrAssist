@@ -1,5 +1,5 @@
 package ghidrassist.apiprovider;
-
+import com.google.gson.Strictness;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -353,7 +353,7 @@ public class OpenAIPlatformApiProvider extends APIProvider implements FunctionCa
             try {
                 // Create a lenient JsonReader
                 JsonReader jsonReader = new JsonReader(responseStr);
-                jsonReader.setLenient(true);
+                jsonReader.setStrictness(Strictness.LENIENT);
 
                 // Parse with lenient reader
                 JsonObject responseObj = JsonParser.parseReader(jsonReader).getAsJsonObject();
@@ -683,10 +683,10 @@ public class OpenAIPlatformApiProvider extends APIProvider implements FunctionCa
         // Handle different token field names based on model
         String modelName = super.getModel();
         if (modelName != null && (
-                modelName.startsWith("o1-") || 
-                modelName.startsWith("o3-") || 
-                modelName.startsWith("o4-") || 
-                modelName.startsWith("gpt-5") || 
+                modelName.startsWith("o1-") ||
+                modelName.startsWith("o3-") ||
+                modelName.startsWith("o4-") ||
+                modelName.startsWith("gpt-5") ||
                 modelName.startsWith("gpt-6"))) {
             payload.addProperty("max_completion_tokens", super.getMaxTokens());
         } else {

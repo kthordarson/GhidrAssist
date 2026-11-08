@@ -1,5 +1,5 @@
 package ghidrassist.apiprovider;
-
+import com.google.gson.Strictness;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -236,7 +236,7 @@ public class OpenAIOAuthProvider extends APIProvider implements FunctionCallingP
 
         try {
             JsonReader reader = new JsonReader(new StringReader(trimmed));
-            reader.setLenient(true);
+            reader.setStrictness(Strictness.LENIENT);
             JsonElement parsed = JsonParser.parseReader(reader);
 
             if (parsed.isJsonObject()) {
@@ -246,7 +246,7 @@ public class OpenAIOAuthProvider extends APIProvider implements FunctionCallingP
             if (parsed.isJsonPrimitive() && parsed.getAsJsonPrimitive().isString()) {
                 String nested = parsed.getAsString();
                 JsonReader nestedReader = new JsonReader(new StringReader(nested));
-                nestedReader.setLenient(true);
+                nestedReader.setStrictness(Strictness.LENIENT);
                 JsonElement nestedParsed = JsonParser.parseReader(nestedReader);
                 if (nestedParsed.isJsonObject()) {
                     return nestedParsed.getAsJsonObject();
