@@ -317,24 +317,9 @@ public class AzureOpenAIProvider extends APIProvider
     @Override
     public String createChatCompletionWithFunctionsFullResponse(List<ChatMessage> messages,
             List<Map<String, Object>> functions, ToolChoiceMode toolChoiceMode) throws APIProviderException {
-        JsonObject payload = buildToolsPayload(messages, functions, toolChoiceMode);
-
-        String endpoint = buildChatCompletionUrl();
-        Request request = new Request.Builder()
-                .url(endpoint)
-                .post(RequestBody.create(gson.toJson(payload), JSON))
-                .build();
-
-        try (Response response = executeWithRetry(request, "createChatCompletionWithFunctionsFullResponse")) {
-            String responseBody = response.body().string();
-
-            // Return the full response body as-is, including finish_reason
-            return responseBody;
-
-        } catch (IOException e) {
-            throw new NetworkException(name, "createChatCompletionWithFunctionsFullResponse",
-                    NetworkException.NetworkErrorType.CONNECTION_FAILED);
-        }
+        ResponsesApiSupport.ParsedResponse parsed = executeResponsesWithTools(messages, functions,
+                toolChoiceMode, "createChatCompletionWithFunctionsFullResponse");
+        return ResponsesApiSupport.toChatCompletionJson(parsed, deploymentName);
     }
 
     @Override
@@ -346,78 +331,57 @@ public class AzureOpenAIProvider extends APIProvider
     @Override
     public String createChatCompletionWithFunctions(List<ChatMessage> messages, List<Map<String, Object>> functions,
             ToolChoiceMode toolChoiceMode) throws APIProviderException {
-        JsonObject payload = buildToolsPayload(messages, functions, toolChoiceMode);
+        ResponsesApiSupport.ParsedResponse parsed = executeResponsesWithTools(messages, functions,
+                toolChoiceMode, "createChatCompletionWithFunctions");
+        JsonObject result = new JsonObject();
+        result.add("tool_calls", parsed.toolCalls());
+        return gson.toJson(result);
+    }
 
-        String endpoint = buildChatCompletionUrl();
+    /**
+     * Tool calls go through the Responses API (/openai/v1/responses) because reasoning
+     * models on Azure reject function tools on /chat/completions whenever any
+     * reasoning_effort is in effect ("use /v1/responses or set reasoning_effort to 'none'"),
+     * and some of them don't accept 'none'.
+     */
+    private ResponsesApiSupport.ParsedResponse executeResponsesWithTools(List<ChatMessage> messages,
+            List<Map<String, Object>> functions, ToolChoiceMode toolChoiceMode, String operation)
+            throws APIProviderException {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("model", deploymentName);
+        payload.add("input", ResponsesApiSupport.translateMessages(messages));
+        payload.addProperty("store", false);
+        payload.addProperty("stream", false);
+        payload.addProperty("max_output_tokens", super.getMaxTokens());
+
+        ReasoningConfig reasoning = getReasoningConfig();
+        if (reasoning != null && reasoning.isEnabled()) {
+            JsonObject reasoningObj = new JsonObject();
+            reasoningObj.addProperty("effort", reasoning.getEffortString());
+            payload.add("reasoning", reasoningObj);
+        }
+
+        if (functions != null && !functions.isEmpty()) {
+            payload.add("tools", ResponsesApiSupport.translateTools(functions));
+            payload.addProperty("tool_choice",
+                    (toolChoiceMode != null ? toolChoiceMode : ToolChoiceMode.AUTO).toOpenAIToolChoice(messages));
+        }
+
         Request request = new Request.Builder()
-                .url(endpoint)
+                .url(buildResponsesUrl())
                 .post(RequestBody.create(gson.toJson(payload), JSON))
                 .build();
 
-        try (Response response = executeWithRetry(request, "createChatCompletionWithFunctions")) {
+        try (Response response = executeWithRetry(request, operation)) {
             String responseBody = response.body().string();
-
             try {
-                JsonObject responseObj = gson.fromJson(responseBody, JsonObject.class);
-
-                // Extract message from response (Azure OpenAI follows standard format)
-                JsonObject message = responseObj.getAsJsonArray("choices")
-                        .get(0).getAsJsonObject()
-                        .getAsJsonObject("message");
-
-                // Check if tool_calls exists directly
-                if (message.has("tool_calls") && !message.get("tool_calls").isJsonNull()) {
-                    return "{\"tool_calls\":" + message.get("tool_calls").toString() + "}";
-                }
-
-                // If no tool_calls, check if content contains a JSON object (fallback for edge
-                // cases)
-                if (message.has("content") && !message.get("content").isJsonNull()) {
-                    String content = message.get("content").getAsString().trim();
-
-                    // Try to parse content as JSON if it looks like JSON
-                    if (content.startsWith("{") || content.startsWith("[")) {
-                        try {
-                            JsonElement contentJson = JsonParser.parseString(content);
-
-                            // Case 1: Content is already a tool_calls object
-                            if (contentJson.isJsonObject() && contentJson.getAsJsonObject().has("tool_calls")) {
-                                return content;
-                            }
-
-                            // Case 2: Content is a single function call
-                            if (contentJson.isJsonObject()) {
-                                JsonObject funcObj = contentJson.getAsJsonObject();
-                                if (funcObj.has("name") && funcObj.has("arguments")) {
-                                    JsonArray toolCalls = new JsonArray();
-                                    JsonObject toolCall = new JsonObject();
-                                    toolCall.addProperty("id", "call_" + System.currentTimeMillis());
-                                    toolCall.addProperty("type", "function");
-
-                                    JsonObject function = new JsonObject();
-                                    function.add("name", funcObj.get("name"));
-                                    function.add("arguments", funcObj.get("arguments"));
-                                    toolCall.add("function", function);
-                                    toolCalls.add(toolCall);
-
-                                    return "{\"tool_calls\":" + toolCalls.toString() + "}";
-                                }
-                            }
-                        } catch (JsonSyntaxException e) {
-                            // Content is not valid JSON, fall through
-                        }
-                    }
-                }
-
-                // No valid tool calls found
-                return "{\"tool_calls\":[]}";
-
-            } catch (JsonSyntaxException e) {
-                throw new ResponseException(name, "createChatCompletionWithFunctions",
+                return ResponsesApiSupport.parse(gson.fromJson(responseBody, JsonObject.class));
+            } catch (JsonSyntaxException | IllegalStateException e) {
+                throw new ResponseException(name, operation,
                         ResponseException.ResponseErrorType.MALFORMED_JSON, e);
             }
         } catch (IOException e) {
-            throw handleNetworkError(e, "createChatCompletionWithFunctions");
+            throw handleNetworkError(e, operation);
         }
     }
 
@@ -554,28 +518,9 @@ public class AzureOpenAIProvider extends APIProvider
         }, "AzureOpenAIProvider-EmbeddingsRetry").start();
     }
 
-    /**
-     * Build a chat completion payload with tools attached.
-     * Azure's /chat/completions rejects reasoning_effort combined with function tools
-     * on reasoning models ("use /v1/responses or set reasoning_effort to 'none'"),
-     * so reasoning_effort is forced to "none" on tool-calling requests (omitting it is
-     * not enough: such models apply a non-none default effort).
-     */
-    private JsonObject buildToolsPayload(List<ChatMessage> messages, List<Map<String, Object>> functions,
-            ToolChoiceMode toolChoiceMode) {
-        JsonObject payload = buildChatCompletionPayload(messages, false);
-        payload.remove("reasoning_effort");
-        String model = super.getModel() != null ? super.getModel().toLowerCase() : "";
-        boolean legacyNoReasoning = "max_tokens".equals(chatCompletionTokenField(model));
-        boolean oSeries = model.matches("^o\\d.*");  // o1/o3/o4 don't accept "none"
-        if (!legacyNoReasoning && !oSeries) {
-            payload.addProperty("reasoning_effort", "none");
-        }
-
-        payload.add("tools", gson.toJsonTree(functions));
-        payload.addProperty("tool_choice",
-                (toolChoiceMode != null ? toolChoiceMode : ToolChoiceMode.AUTO).toOpenAIToolChoice(messages));
-        return payload;
+    private String buildResponsesUrl() {
+        String base = url.endsWith("/") ? url : url + "/";
+        return base + "openai/v1/responses";
     }
 
     private String buildChatCompletionUrl() {
