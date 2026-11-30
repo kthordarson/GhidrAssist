@@ -558,12 +558,19 @@ public class AzureOpenAIProvider extends APIProvider
      * Build a chat completion payload with tools attached.
      * Azure's /chat/completions rejects reasoning_effort combined with function tools
      * on reasoning models ("use /v1/responses or set reasoning_effort to 'none'"),
-     * so reasoning_effort is stripped from tool-calling requests.
+     * so reasoning_effort is forced to "none" on tool-calling requests (omitting it is
+     * not enough: such models apply a non-none default effort).
      */
     private JsonObject buildToolsPayload(List<ChatMessage> messages, List<Map<String, Object>> functions,
             ToolChoiceMode toolChoiceMode) {
         JsonObject payload = buildChatCompletionPayload(messages, false);
         payload.remove("reasoning_effort");
+        String model = super.getModel() != null ? super.getModel().toLowerCase() : "";
+        boolean legacyNoReasoning = "max_tokens".equals(chatCompletionTokenField(model));
+        boolean oSeries = model.matches("^o\\d.*");  // o1/o3/o4 don't accept "none"
+        if (!legacyNoReasoning && !oSeries) {
+            payload.addProperty("reasoning_effort", "none");
+        }
 
         payload.add("tools", gson.toJsonTree(functions));
         payload.addProperty("tool_choice",
