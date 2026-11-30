@@ -72,6 +72,18 @@ public abstract class APIProvider implements ChatProvider {
     public ProviderType getType() { return type; }
     public String getModel() { return model; }
     public Integer getMaxTokens() { return maxTokens; }
+
+    /**
+     * Name of the token-limit field for OpenAI-style chat completions. Newer models
+     * (o-series, gpt-5, gpt-6, ...) reject the legacy "max_tokens", so default to
+     * "max_completion_tokens" and keep "max_tokens" only for older gpt-3.x/gpt-4.x models.
+     */
+    protected static String chatCompletionTokenField(String modelName) {
+        String m = modelName != null ? modelName.toLowerCase() : "";
+        boolean legacy = m.startsWith("gpt-3") || m.startsWith("gpt-35") || m.startsWith("gpt-4");
+        return legacy ? "max_tokens" : "max_completion_tokens";
+    }
+
     public String getUrl() { return url; }
     public String getKey() { return key; }
     public boolean isDisableTlsVerification() { return disableTlsVerification; }
