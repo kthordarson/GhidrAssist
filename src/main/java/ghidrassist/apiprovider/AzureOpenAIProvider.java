@@ -317,12 +317,7 @@ public class AzureOpenAIProvider extends APIProvider
     @Override
     public String createChatCompletionWithFunctionsFullResponse(List<ChatMessage> messages,
             List<Map<String, Object>> functions, ToolChoiceMode toolChoiceMode) throws APIProviderException {
-        JsonObject payload = buildChatCompletionPayload(messages, false);
-
-        // Add tools (functions) to the payload
-        payload.add("tools", gson.toJsonTree(functions));
-        payload.addProperty("tool_choice",
-                (toolChoiceMode != null ? toolChoiceMode : ToolChoiceMode.AUTO).toOpenAIToolChoice(messages));
+        JsonObject payload = buildToolsPayload(messages, functions, toolChoiceMode);
 
         String endpoint = buildChatCompletionUrl();
         Request request = new Request.Builder()
@@ -351,12 +346,7 @@ public class AzureOpenAIProvider extends APIProvider
     @Override
     public String createChatCompletionWithFunctions(List<ChatMessage> messages, List<Map<String, Object>> functions,
             ToolChoiceMode toolChoiceMode) throws APIProviderException {
-        JsonObject payload = buildChatCompletionPayload(messages, false);
-
-        // Add tools (functions) to the payload
-        payload.add("tools", gson.toJsonTree(functions));
-        payload.addProperty("tool_choice",
-                (toolChoiceMode != null ? toolChoiceMode : ToolChoiceMode.AUTO).toOpenAIToolChoice(messages));
+        JsonObject payload = buildToolsPayload(messages, functions, toolChoiceMode);
 
         String endpoint = buildChatCompletionUrl();
         Request request = new Request.Builder()
@@ -562,6 +552,23 @@ public class AzureOpenAIProvider extends APIProvider
                     StreamCancelledException.CancellationReason.USER_REQUESTED));
             }
         }, "AzureOpenAIProvider-EmbeddingsRetry").start();
+    }
+
+    /**
+     * Build a chat completion payload with tools attached.
+     * Azure's /chat/completions rejects reasoning_effort combined with function tools
+     * on reasoning models ("use /v1/responses or set reasoning_effort to 'none'"),
+     * so reasoning_effort is stripped from tool-calling requests.
+     */
+    private JsonObject buildToolsPayload(List<ChatMessage> messages, List<Map<String, Object>> functions,
+            ToolChoiceMode toolChoiceMode) {
+        JsonObject payload = buildChatCompletionPayload(messages, false);
+        payload.remove("reasoning_effort");
+
+        payload.add("tools", gson.toJsonTree(functions));
+        payload.addProperty("tool_choice",
+                (toolChoiceMode != null ? toolChoiceMode : ToolChoiceMode.AUTO).toOpenAIToolChoice(messages));
+        return payload;
     }
 
     private String buildChatCompletionUrl() {
